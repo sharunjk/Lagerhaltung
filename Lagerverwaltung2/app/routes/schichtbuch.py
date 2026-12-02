@@ -13,6 +13,7 @@ from sqlalchemy import delete, func, insert, select, update
 from .. import db
 from ..db import benutzer_rollen, ih_auftraege, ih_plaetze, sb_mitglieder, sb_teams, sb_zeiten, users
 from ..services import schichtbuch as sb
+from ..services import sperre_sb as sp
 from ..services.excel import tabelle_xlsx
 from ..services.lager import audit
 from ..web import flash, render, require_recht
@@ -71,6 +72,8 @@ def dashboard(request: Request, team: str = ""):
         aufgaben = aufg.fuer_team(con, sicht["id"] if sicht else None)
         aufgaben_n = aufg.anzahl_offen(con, sicht["id"] if sicht else None)
         wechsel = sb.wechsel(con, akt["id"]) if akt else []
+        n2_einst = sp.n2_einstellung(con)
+        n2_letzte = sp.n2_verlauf(con, 1) if n2_einst["aktiv"] else []
         ueberzogen = bool(akt and akt["begonnen_am"] and not akt["beendet_am"] and schluss <= jetzt)
         team_letzte = sb.letzte_schichten(con, beginn, 1, team_id=sicht["id"]) if sicht else []
         seit_ab = (team_letzte[0]["beendet_am"] or team_letzte[0]["schluss"]) if team_letzte else None
@@ -82,7 +85,8 @@ def dashboard(request: Request, team: str = ""):
                   team_letzte=team_letzte[0] if team_letzte else None, seit=seit, seit_ab=seit_ab, haengend=haengend,
                   auftraege=auftraege, STATUS=sb.STATUS, PRIO=sb.PRIO, jetzt=jetzt, naechste_text=sb.bezeichnung(nd, nz), n_beginn=n_beginn,
                   vorzeitig=vorzeitig, oeffnen_grund=oeffnen_grund, handy_ueb=handy_ueb, handys=handys, aufgaben=aufgaben,
-                  aufgaben_n=aufgaben_n, wechsel=wechsel, ueberzogen=ueberzogen, ASTATUS=aufg.STATUS)
+                  aufgaben_n=aufgaben_n, wechsel=wechsel, ueberzogen=ueberzogen, ASTATUS=aufg.STATUS, n2_einst=n2_einst,
+                  n2_letzte=n2_letzte[0] if n2_letzte else None, n2_lesen=sp.n2_lesen)
 
 
 @router.post("/beginnen")
@@ -135,7 +139,8 @@ def papier(request: Request):
     require_recht(request, "ih.schichtbuch.ansehen")
     _grunddaten()
     with db.engine().connect() as con:
-        return render(request, "papier/schichtbuch.html", teams=sb.teams(con), zeiten=sb.zeiten(con), typen=sb.ereignistypen(con))
+        return render(request, "papier/schichtbuch.html", teams=sb.teams(con), zeiten=sb.zeiten(con), typen=sb.ereignistypen(con),
+                      n2_einst=sp.n2_einstellung(con))
 
 
 @router.post("/wieder-oeffnen")
@@ -146,9 +151,14 @@ async def wieder_oeffnen(request: Request):
     sid = int(f["schicht_id"]) if (f.get("schicht_id") or "").isdigit() else 0
     try:
         with db.schreiben() as con:
+            alt = sb.schicht(con, sid)
+            if alt and alt["beendet_am"]:  # ab 2.14.0: verriegelt – nur mit dem Passwort dessen, der übergeben hat
+                if grund := sb.wieder_oeffnen_grund(con, sid):
+                    raise sb.SchichtFehler(grund)
+                sp.passwort_von(con, request, alt["beendet_von"], f.get("passwort") or "")
             s = sb.wieder_oeffnen(con, sid, me["username"])
-            audit(con, me["username"], "Schicht wieder geöffnet", s["text"], {"schicht_id": sid})
-    except sb.SchichtFehler as e:
+            audit(con, me["username"], "Schicht wieder geöffnet", s["text"], {"schicht_id": sid, "freigegeben_von": alt["beendet_von"] if alt else None})
+    except (sb.SchichtFehler, sp.SperrFehler) as e:
         flash(request, str(e), "fehler")
         return RedirectResponse("/ih/schichtbuch", status_code=303)
     flash(request, f"Schicht {s['text']} ist wieder offen. Ihre Übergaben sieht die nächste Schicht erst nach dem erneuten Beenden.")
@@ -215,7 +225,8 @@ def meldung(request: Request, mid: int):
             return render(request, "fehler.html", titel="Meldung nicht gefunden", text=f"Die Meldung M-{mid:05d} gibt es nicht.")
         v = sb.verlauf(con, mid)
         ueb_von = sb.schicht(con, m["uebergeben_schicht_id"]) if m["uebergeben_schicht_id"] else None
-    return render(request, "ih/sb_meldung.html", m=m, verlauf=v, ueb_von=ueb_von, STATUS=sb.STATUS, PRIO=sb.PRIO)
+        sperre = sp.gesperrt(con, m)
+    return render(request, "ih/sb_meldung.html", m=m, verlauf=v, ueb_von=ueb_von, STATUS=sb.STATUS, PRIO=sb.PRIO, sperre=sperre)
 
 
 @router.get("/meldung/{mid}/bearbeiten")
@@ -228,7 +239,7 @@ def bearbeiten_form(request: Request, mid: int):
         f = {k: m[k] for k in sb.FELDER}
         f["sicherheitsrelevant"] = "on" if m["sicherheitsrelevant"] else ""
         f["stillstand"] = "on" if m["stillstand"] else ""
-        return render(request, "ih/sb_meldung_form.html", neu=False, m=m, **_form_ctx(con, f))
+        return render(request, "ih/sb_meldung_form.html", neu=False, m=m, sperre=sp.gesperrt(con, m), **_form_ctx(con, f))
 
 
 @router.post("/meldung/{mid}/bearbeiten")
@@ -240,11 +251,24 @@ async def bearbeiten(request: Request, mid: int):
         if not m:
             return RedirectResponse("/ih/schichtbuch", status_code=303)
         w, fehler = sb.werte_aus_formular(con, f)
+        sperre = sp.gesperrt(con, m)
+        if sperre and not fehler:  # ab 2.14.0: nach der Übergabe nur mit Passwort des Anlegenden und mit Grund
+            if not (f.get("grund") or "").strip():
+                fehler.append("Bitte einen Grund für die Änderung nach der Übergabe angeben.")
+            else:
+                try:
+                    sp.passwort_von(con, request, m["erstellt_von"], f.get("passwort_anleger") or "")
+                except sp.SperrFehler as e:
+                    fehler.append(str(e))
         if fehler:
-            return render(request, "ih/sb_meldung_form.html", neu=False, m=m, fehler=" ".join(fehler), **_form_ctx(con, dict(f)))
+            return render(request, "ih/sb_meldung_form.html", neu=False, m=m, sperre=sperre, fehler=" ".join(fehler), **_form_ctx(con, dict(f)))
         geaendert = sb.aendern(con, mid, w, me["username"], sb.aktuelle_schicht_id(con, me))
+        if geaendert and sperre:
+            sb._verlauf(con, mid, None, me["username"], "geaendert",
+                        f"Nach der Übergabe geändert ({', '.join(geaendert)}), freigegeben mit dem Passwort von {m['erstellt_von']}. Grund: {f.get('grund').strip()}")
         if geaendert:
-            audit(con, me["username"], "Schichtbuch: Meldung geändert", f"M-{mid:05d}", {"felder": geaendert})
+            audit(con, me["username"], "Schichtbuch: gesperrte Meldung geändert" if sperre else "Schichtbuch: Meldung geändert", f"M-{mid:05d}",
+                  {"felder": geaendert, **({"freigegeben_von": m["erstellt_von"], "grund": f.get("grund")} if sperre else {})})
     flash(request, "Meldung gespeichert." if geaendert else "Keine Änderungen.")
     return RedirectResponse(f"/ih/schichtbuch/meldung/{mid}", status_code=303)
 
@@ -307,7 +331,10 @@ def beenden_form(request: Request, schicht: str = ""):
             m["text_vor"] = m["uebergabe_text"] if m["uebergeben_schicht_id"] == sid else ""
         erledigt = [m for m in sb.der_schicht(con, sid) if m["status"] == "erledigt"]
         namen = [r[0] for r in con.execute(select(users.c.anzeigename).where(users.c.aktiv).order_by(users.c.anzeigename)) if r[0]]
-    return render(request, "ih/sb_beenden.html", s=s, offene=offene, erledigt=erledigt, STATUS=sb.STATUS, PRIO=sb.PRIO, handys=handys, namen=namen)
+        n2_einst = sp.n2_einstellung(con)
+        n2_vorher = (sp.n2_verlauf(con, 1) or [None])[0] if n2_einst["aktiv"] else None
+    return render(request, "ih/sb_beenden.html", s=s, offene=offene, erledigt=erledigt, STATUS=sb.STATUS, PRIO=sb.PRIO, handys=handys, namen=namen,
+                  n2_einst=n2_einst, n2_vorher=n2_vorher, n2_jetzt=sp.n2_lesen(s.get("stickstoff")))
 
 
 @router.post("/beenden")
@@ -322,10 +349,13 @@ async def beenden(request: Request):
         if fehlt:
             raise sb.SchichtFehler("EX-Handy übergeben: bitte angeben, an wen. Die Schicht ist noch nicht beendet.")
         with db.schreiben() as con:
+            n2_einst = sp.n2_einstellung(con)
+            n2 = sp.n2_aus_formular(f, n2_einst) if n2_einst["aktiv"] else None  # Pflichtfeld, wenn eingeschaltet
             s = sb.schicht(con, sid)
-            n = sb.beenden(con, sid, me["username"], auswahl, f.get("notiz") or "", handys)
-            audit(con, me["username"], "Schicht beendet", s["text"] if s else str(sid), {"uebergaben": n, "ex_handys": [an for _, an in handys] or None})
-    except (sb.SchichtFehler, ValueError) as e:
+            n = sb.beenden(con, sid, me["username"], auswahl, f.get("notiz") or "", handys, n2)
+            audit(con, me["username"], "Schicht beendet", s["text"] if s else str(sid), {"uebergaben": n, "ex_handys": [an for _, an in handys] or None,
+                                                                                    "stickstoff": sp.n2_text(n2) or None})
+    except (sb.SchichtFehler, sp.SperrFehler, ValueError) as e:
         flash(request, str(e), "fehler")
         return RedirectResponse(f"/ih/schichtbuch/beenden?schicht={sid}" if sid else "/ih/schichtbuch", status_code=303)
     flash(request, f"Schicht {s['text']} beendet, {n} Punkt(e) an die nächste Schicht übergeben.")
@@ -387,9 +417,52 @@ def einrichten(request: Request):
                     if r["id"] in ih_rolle or r["rolle"] == "admin"]
         anzahl = {t: n for t, n in con.execute(select(sb_mitglieder.c.team_id, func.count()).group_by(sb_mitglieder.c.team_id))}
         typen = sb.ereignistypen(con)
+        n2_einst = sp.n2_einstellung(con)
     from ..rechte import IH_ROLLEN
     return render(request, "ih/sb_einrichten.html", teams=teams, zeiten=zeiten, zuordnung=zuordnung, benutzer=benutzer, ih_rolle=ih_rolle,
-                  anzahl=anzahl, typen=typen, IH_ROLLEN=IH_ROLLEN)
+                  anzahl=anzahl, typen=typen, IH_ROLLEN=IH_ROLLEN, n2_einst=n2_einst)
+
+
+@router.post("/einrichten/stickstoff")
+async def einrichten_stickstoff(request: Request):
+    me = require_recht(request, "ih.schichtbuch.einrichten")
+    f = await request.form()
+    try:
+        with db.schreiben() as con:
+            w = sp.n2_speichern(con, f.get("aktiv") == "on", f.get("buendel") or "", f.get("einheit") or "", f.get("mindest") or "")
+            audit(con, me["username"], "Schichtbuch: Stickstoffbündel eingestellt", "", w)
+    except sp.SperrFehler as e:
+        flash(request, str(e), "fehler")
+        return RedirectResponse("/ih/schichtbuch/einrichten#stickstoff", status_code=303)
+    flash(request, "Stickstoffbündel: " + ("eingeschaltet – der Stand ist bei jeder Übergabe Pflicht." if w["aktiv"] else "ausgeschaltet."))
+    return RedirectResponse("/ih/schichtbuch/einrichten#stickstoff", status_code=303)
+
+
+@router.get("/stickstoff")
+def stickstoff_verlauf(request: Request):
+    require_recht(request, "ih.schichtbuch.ansehen")
+    with db.engine().connect() as con:
+        return render(request, "ih/sb_stickstoff.html", rows=sp.n2_verlauf(con, 120), n2_einst=sp.n2_einstellung(con))
+
+
+@router.get("/stickstoff/export.xlsx")
+def stickstoff_export(request: Request):
+    require_recht(request, "ih.schichtbuch.ansehen")
+    with db.engine().connect() as con:
+        rows = sp.n2_verlauf(con, 10_000)
+    namen = []
+    for s in rows:
+        for w in s["n2"]["werte"]:
+            if w["name"] not in namen:
+                namen.append(w["name"])
+    kopf = ["Schicht", "Team", "Schichtführer", "Übergeben am", "Übergeben von"] + namen + ["Angeschlossen", "Einheit", "Bemerkung"]
+    z = []
+    for s in rows:
+        werte = {w["name"]: w["wert"] for w in s["n2"]["werte"]}
+        z.append([s["text"], s["team"], s["schichtfuehrer"], s["beendet_am"], s["beendet_von"]] + [werte.get(n) for n in namen]
+                 + [", ".join(w["name"] for w in s["n2"]["werte"] if w.get("angeschlossen")), s["n2"].get("einheit"), s["n2"].get("bemerkung")])
+    return Response(tabelle_xlsx("Stickstoff", kopf, z), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="Stickstoffbuendel_{date.today():%Y-%m-%d}.xlsx"'})
 
 
 @router.post("/einrichten/teams")

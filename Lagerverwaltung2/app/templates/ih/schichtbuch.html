@@ -61,7 +61,14 @@
       {% endif %}
       <a href="/ih/schichtbuch/neu" class="btn {{ 'btn-primary' if begonnen and not beendet }} btn-lg">{{ icon("plus", "w-5 h-5") }}Neue Meldung</a>
       {% if begonnen and not beendet %}<a href="/ih/schichtbuch/beenden" class="btn btn-lg">Schicht beenden &amp; übergeben</a>{% endif %}
-      {% if beendet and not oeffnen_grund %}<form method="post" action="/ih/schichtbuch/wieder-oeffnen" onsubmit="return confirm('Schicht {{ akt.text }} wieder öffnen? Die Übergaben werden für die nächste Schicht ausgeblendet, bis Sie die Schicht erneut beenden.')"><input type="hidden" name="schicht_id" value="{{ akt.id }}"><button class="btn btn-lg">Schicht wieder öffnen</button></form>{% endif %}
+      {% if beendet and not oeffnen_grund %}
+      <details class="relative"><summary class="btn btn-lg list-none cursor-pointer">🔒 Schicht wieder öffnen</summary>
+        <form method="post" action="/ih/schichtbuch/wieder-oeffnen" class="absolute right-0 z-20 mt-2 w-80 panel p-4 space-y-2 shadow-xl" onsubmit="return confirm('Schicht {{ akt.text }} wieder öffnen? Die Übergaben werden für die nächste Schicht ausgeblendet, bis Sie die Schicht erneut beenden.')">
+          <input type="hidden" name="schicht_id" value="{{ akt.id }}">
+          <p class="text-sm">Die Übergabe ist verriegelt. Wieder öffnen nur mit dem <b>Passwort von {{ akt.beendet_von }}</b> (hat übergeben).</p>
+          <input type="password" name="passwort" required autocomplete="off" class="field" aria-label="Passwort von {{ akt.beendet_von }}" placeholder="Passwort von {{ akt.beendet_von }}">
+          <button class="btn btn-primary w-full">Wieder öffnen</button>
+        </form></details>{% endif %}
     </div>
     {% endif %}
   </div>
@@ -174,6 +181,19 @@
       {% else %}<p class="text-sm text-muted">Team {{ sicht.name }} hatte noch keine Schicht im Schichtbuch.</p>{% endif %}
     </section>
     {% endif %}
+    {% if n2_einst.aktiv %}
+    <section class="panel p-4" id="stickstoff">
+      <h2 class="mb-1 flex items-center justify-between">Stickstoffbündel <a href="/ih/schichtbuch/stickstoff" class="text-sm font-normal text-primary hover:underline">Verlauf</a></h2>
+      {% if n2_letzte %}
+      <p class="text-xs text-muted mb-2">Stand bei der Übergabe {{ n2_letzte.text }} · {{ n2_letzte.beendet_am|datum }} · {{ n2_letzte.schichtfuehrer or n2_letzte.beendet_von }}</p>
+      <ul class="text-sm space-y-1">{% for w in n2_letzte.n2.werte %}
+        {% set niedrig = n2_einst.mindest is not none and w.wert < n2_einst.mindest %}
+        <li class="flex justify-between gap-2 {{ 'text-crit font-semibold' if niedrig }}"><span>{{ w.name }}{% if w.angeschlossen %} <span class="status text-primary">angeschlossen</span>{% endif %}</span>
+          <span class="tabular-nums font-semibold">{{ w.wert|num }} {{ n2_letzte.n2.einheit }}{% if w.diff is not none and w.diff != 0 %} <span class="text-xs {{ 'text-crit' if w.diff < 0 else 'text-ok' }}">({{ '+' if w.diff > 0 }}{{ w.diff|num }})</span>{% endif %}{% if niedrig %} – unter {{ n2_einst.mindest|num }}{% endif %}</span></li>{% endfor %}</ul>
+      {% if n2_letzte.n2.bemerkung %}<p class="text-sm mt-2 rounded-md bg-soft px-3 py-2">{{ n2_letzte.n2.bemerkung }}</p>{% endif %}
+      {% else %}<p class="text-sm text-muted">Noch keine Übergabe mit Stickstoffstand.</p>{% endif %}
+    </section>
+    {% endif %}
     {% if handys %}
     <section class="panel p-4">
       <h2 class="mb-2 flex items-center justify-between">EX-Handys <a href="/ih/schichtbuch/handys" class="text-sm font-normal text-primary hover:underline">Nummern, PIN</a></h2>
@@ -190,6 +210,7 @@
           <p class="text-xs text-muted">{{ s.schichtfuehrer or "–" }}{% if s.vertretung_fuer %} (Vertretung für {{ s.vertretung_fuer }}){% endif %}{% if s.beendet_am %} · übergeben {{ s.beendet_am|datum }}{% elif s.begonnen_am %} · <span class="text-warn">nicht beendet</span>{% endif %}</p>
           {% if s.uebergabe_notiz %}<p class="text-sm mt-1 whitespace-pre-line">{{ s.uebergabe_notiz }}</p>{% endif %}
           {% for u in handy_ueb.get(s.id, []) %}<p class="text-xs mt-0.5">{{ u.name }} übergeben an <b>{{ u.an }}</b></p>{% endfor %}
+          {% set n2s = n2_lesen(s.stickstoff) %}{% if n2s %}<p class="text-xs mt-0.5">N₂: {% for w in n2s.werte %}{{ w.name }} {{ w.wert|num }} {{ n2s.einheit }}{{ "*" if w.angeschlossen }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
           {% if s.meldungen %}<ul class="mt-1 text-sm space-y-0.5">{% for m in s.meldungen[:8] %}<li class="flex gap-1.5"><span class="{{ 'text-ok' if m.status == 'erledigt' else ('text-crit' if m.sicherheitsrelevant or m.prioritaet == 'hoch' else 'text-warn') }}">{{ "✓" if m.status == "erledigt" else "●" }}</span><a class="hover:underline" href="/ih/schichtbuch/meldung/{{ m.id }}">{{ m.titel }}</a></li>{% endfor %}{% if s.meldungen|length > 8 %}<li class="text-xs text-muted">… {{ s.meldungen|length - 8 }} weitere</li>{% endif %}</ul>{% endif %}
         </li>
       {% else %}<li class="p-4 text-sm text-muted">Noch keine Schichten im Schichtbuch.</li>{% endfor %}

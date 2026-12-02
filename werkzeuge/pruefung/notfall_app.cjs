@@ -45,10 +45,12 @@ async function login(page, name, pw) {
   await page.fill("textarea[name^=text_]", "Dichtung bestellt");
   await klick(page, "button:has-text('Schicht beenden und übergeben')");
   const b = await text(page);
-  schritt("Beendet: Wieder öffnen angeboten", b.includes("Schicht beendet") && (await page.locator("button:has-text('Schicht wieder öffnen')").count()) === 1);
+  schritt("Beendet: Wieder öffnen angeboten", b.includes("Schicht beendet") && (await page.locator("summary:has-text('Schicht wieder öffnen')").count()) === 1);
   schritt("Beendet: nächste Schicht vorzeitig beginnen angeboten", (await page.locator("button:has-text('Nächste Schicht beginnen')").count()) === 1);
   await page.screenshot({ path: `${OUT}/01_beendet.png`, fullPage: false });
-  await klick(page, "button:has-text('Schicht wieder öffnen')");
+  await page.click("summary:has-text('Schicht wieder öffnen')");  // ab 2.14.0: nur mit Passwort dessen, der übergeben hat
+  await page.fill("form[action='/ih/schichtbuch/wieder-oeffnen'] input[name=passwort]", "Demo-Passwort-1");
+  await klick(page, "form[action='/ih/schichtbuch/wieder-oeffnen'] button:has-text('Wieder öffnen')");
   const o = await text(page);
   schritt("Wieder geöffnet, Übergaben ausgeblendet", o.includes("wieder offen") && o.includes("Schicht läuft") && o.includes("Offene Übergaben (0)"));
   await klick(page, "a:has-text('Schicht beenden')");

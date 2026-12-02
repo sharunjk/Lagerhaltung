@@ -68,6 +68,10 @@ def _m6_schichtbuch_montage(con: Connection) -> None:
     _spalte_ergaenzen(con, "mt_stutzen_dichtungen", "lage", "VARCHAR(1)")
 
 
+def _m7_stickstoff(con: Connection) -> None:
+    _spalte_ergaenzen(con, "sb_schichten", "stickstoff", "TEXT")
+
+
 # (Nummer, Beschreibung, Funktion) – nur anhängen, nie ändern oder entfernen
 MIGRATIONEN = [
     (1, "Buchungen: Preis zum Buchungszeitpunkt und Auftragsbezug; Reservierungen: Auftragsbezug", _m1_buchungen_preis_auftrag),
@@ -76,6 +80,7 @@ MIGRATIONEN = [
     (4, "Schichtbuch: Nachträge (nachgetragen am/von)", _m4_nachtrag),
     (5, "Artikel: Sets aus mehreren Artikeln", _m5_sets),
     (6, "Schichtbuch: Vertretung; Montage: Lage der Dichtung (innen/mitte/außen)", _m6_schichtbuch_montage),
+    (7, "Schichtbuch: Stand der Stickstoffbündel bei der Übergabe", _m7_stickstoff),
 ]
 
 

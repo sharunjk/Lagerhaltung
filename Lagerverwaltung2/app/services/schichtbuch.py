@@ -11,6 +11,7 @@ Dienst hat, legt der Schichtbeginn fest (vorbelegt: das Team des Benutzers).
 """
 from __future__ import annotations
 
+import json
 import re
 from datetime import date, datetime, time, timedelta
 
@@ -319,7 +320,7 @@ def wieder_oeffnen(con: Connection, sid: int, benutzer: str) -> dict:
 
 
 def beenden(con: Connection, sid: int, benutzer: str, uebergaben: dict[int, str], notiz: str,
-            handys: list[tuple[int, str]] | None = None) -> int:
+            handys: list[tuple[int, str]] | None = None, stickstoff: dict | None = None) -> int:
     """Schicht beenden: ausgewählte Meldungen an die nächste Schicht übergeben (mit Hinweis), Übergabenotiz speichern."""
     s = con.execute(select(sb_schichten).where(sb_schichten.c.id == sid)).mappings().first()
     if not s:
@@ -347,7 +348,8 @@ def beenden(con: Connection, sid: int, benutzer: str, uebergaben: dict[int, str]
         _verlauf(con, mid, sid, benutzer, "uebergabe_zurueck")
     con.execute(update(sb_schichten).where(sb_schichten.c.id == sid).values(
         beendet_am=jetzt, beendet_von=benutzer, uebergabe_notiz=(notiz or "").strip() or None,
-        begonnen_am=s["begonnen_am"] or jetzt, begonnen_von=s["begonnen_von"] or benutzer))
+        begonnen_am=s["begonnen_am"] or jetzt, begonnen_von=s["begonnen_von"] or benutzer,
+        **({"stickstoff": json.dumps(stickstoff, ensure_ascii=False)} if stickstoff else {})))
     if handys:  # ab 2.13.0: EX-Handy übergeben an …
         from .handys import uebergabe_speichern
         for hid, an in handys:

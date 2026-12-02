@@ -41,6 +41,7 @@
         <tr><th>Punkt / Titel (oder M-Nr.)</th><th>Hinweis: Stand, was ist noch zu tun, worauf achten?</th></tr>
         {% for _ in range(5) %}<tr><td></td><td></td></tr>{% endfor %}</table>
       <div class="feld" style="min-height:44px;margin-top:5px"><span>Übergabenotiz allgemein (Anlagenzustand, Fahrweise, Besonderheiten)</span></div>
+      {% if n2_einst and n2_einst.aktiv %}<div class="felder" style="grid-template-columns:repeat({{ n2_einst.buendel|length }}, 1fr);margin-top:6px">{% for b in n2_einst.buendel %}<div class="feld"><span>{{ b }} – Stand [{{ n2_einst.einheit }}] (Pflicht) · <span class="kast"></span>angeschlossen</span></div>{% endfor %}</div>{% endif %}
       <div class="felder" style="grid-template-columns:1fr 1fr;margin-top:6px">
         <div class="feld"><span>Übergeben (Uhrzeit, Unterschrift Schichtführer)</span></div>
         <div class="feld"><span>Übernommen (Uhrzeit, Unterschrift nächste Schicht)</span></div>

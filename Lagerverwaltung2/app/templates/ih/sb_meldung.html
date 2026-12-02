@@ -7,9 +7,9 @@
 <div class="text-sm text-muted mb-1"><a href="/ih/schichtbuch" class="hover:text-ink">Schichtbuch</a> · <a href="/ih/schichtbuch/meldungen" class="hover:text-ink">Meldungen</a></div>
 <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
   <div><h1>M-{{ "%05d"|format(m.id) }} {{ m.titel }}</h1>
-    <p class="mt-1">{{ sb_chips(m, PRIO, STATUS) }}</p></div>
+    <p class="mt-1">{{ sb_chips(m, PRIO, STATUS) }}{% if sperre %} <span class="status text-muted" title="Die Schicht wurde übergeben – Einträge sind verriegelt.">🔒 verriegelt seit Übergabe {{ sperre.beendet_am|datum }}</span>{% endif %}</p></div>
   <div class="flex gap-2 no-print">
-    {% if schreiben %}<a href="/ih/schichtbuch/meldung/{{ m.id }}/bearbeiten" class="btn">{{ icon("edit", "w-4 h-4") }}Bearbeiten</a>{% endif %}
+    {% if schreiben %}<a href="/ih/schichtbuch/meldung/{{ m.id }}/bearbeiten" class="btn" {% if sperre %}title="Nach der Übergabe nur mit dem Passwort von {{ m.erstellt_von }}"{% endif %}>{{ icon("edit", "w-4 h-4") }}{{ "Ändern (Passwort nötig)" if sperre else "Bearbeiten" }}</a>{% endif %}
     <button type="button" class="btn" onclick="window.print()">{{ icon("print", "w-4 h-4") }}Drucken</button>
   </div>
 </div>

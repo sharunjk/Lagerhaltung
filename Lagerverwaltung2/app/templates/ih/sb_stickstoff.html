@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% from "ih/_ih.html" import team_chip %}
+{% block title %}Stickstoffbündel{% endblock %}
+{% block content %}
+<div class="text-sm text-muted mb-1"><a href="/ih/schichtbuch" class="hover:text-ink">Schichtbuch</a></div>
+<div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+  <div><h1>Stickstoffbündel – Stand bei den Übergaben</h1><p class="text-muted">{% if not n2_einst.aktiv %}Die Abfrage ist zurzeit ausgeschaltet (Schichtbuch → Einrichten). {% endif %}In Klammern die Änderung zur vorherigen Übergabe.</p></div>
+  <a href="/ih/schichtbuch/stickstoff/export.xlsx" class="btn">{{ icon("download", "w-4 h-4") }}Excel</a>
+</div>
+<div class="panel overflow-x-auto">
+  <table class="tbl">
+    <thead><tr><th>Übergabe</th><th>Schicht</th><th>Stand</th><th>Bemerkung</th></tr></thead>
+    <tbody>
+    {% for s in rows %}
+      <tr>
+        <td class="whitespace-nowrap text-sm">{{ s.beendet_am|datum }}<span class="block text-xs text-muted">{{ s.beendet_von }}</span></td>
+        <td class="text-sm">{{ s.text }} {{ team_chip(s.team, s.team_farbe) }}<span class="block text-xs text-muted">{{ s.schichtfuehrer or "" }}</span></td>
+        <td class="text-sm">{% for w in s.n2.werte %}{% set niedrig = n2_einst.mindest is not none and w.wert < n2_einst.mindest %}<div class="whitespace-nowrap {{ 'text-crit font-semibold' if niedrig }}">{{ w.name }}: <b>{{ w.wert|num }} {{ s.n2.einheit }}</b>{% if w.diff is not none and w.diff != 0 %} <span class="text-xs {{ 'text-crit' if w.diff < 0 else 'text-ok' }}">({{ '+' if w.diff > 0 }}{{ w.diff|num }})</span>{% endif %}{% if w.angeschlossen %} <span class="status text-primary">angeschlossen</span>{% endif %}</div>{% endfor %}</td>
+        <td class="text-sm">{{ s.n2.bemerkung or "" }}</td>
+      </tr>
+    {% else %}<tr><td colspan="4" class="py-6 text-center text-muted">Noch keine Übergabe mit Stickstoffstand.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

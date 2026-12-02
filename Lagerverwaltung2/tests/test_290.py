@@ -40,7 +40,12 @@ def test_schicht_wieder_oeffnen_und_erneut_beenden(env, monkeypatch):
     seite = anna.get("/ih/schichtbuch").text
     assert "Schicht beendet" in seite and "Schicht wieder öffnen" in seite and "Nacht 11.11.–12.11.2026" in seite and "Offene Übergaben (2)" in seite
     # versehentlich beendet -> wieder öffnen: Übergaben sind ausgeblendet, Schicht läuft weiter
+    # ab 2.14.0 verriegelt: nur mit dem Passwort dessen, der übergeben hat
     r = anna.post("/ih/schichtbuch/wieder-oeffnen", data={"schicht_id": sid}, follow_redirects=True)
+    assert "Passwort von anna ist falsch" in r.text and anzahl(eng, f"SELECT beendet_am IS NOT NULL FROM sb_schichten WHERE id={sid}") == 1
+    r = bernd.post("/ih/schichtbuch/wieder-oeffnen", data={"schicht_id": sid, "passwort": "falsch"}, follow_redirects=True)
+    assert "ist falsch" in r.text
+    r = anna.post("/ih/schichtbuch/wieder-oeffnen", data={"schicht_id": sid, "passwort": "Lager-Test-2026"}, follow_redirects=True)
     assert "wieder offen" in r.text and "Schicht läuft" in r.text and "Offene Übergaben (0)" in r.text
     assert anzahl(eng, f"SELECT beendet_am IS NULL FROM sb_schichten WHERE id={sid}") == 1
     assert "Vorgemerkt" in anna.get(f"/ih/schichtbuch/meldung/{m1}").text
@@ -214,5 +219,5 @@ def test_migration_4_von_2_8(env):
     migrationen.vor_start(cfg)
     db.init_engine(cfg.db_url)
     with db.engine().connect() as c2:
-        assert [r[0] for r in c2.exec_driver_sql("SELECT version FROM schema_version ORDER BY version")] == [1, 2, 3, 4, 5, 6]
+        assert [r[0] for r in c2.exec_driver_sql("SELECT version FROM schema_version ORDER BY version")] == [1, 2, 3, 4, 5, 6, 7]
         assert {"nachgetragen_am", "nachgetragen_von"} <= {r[1] for r in c2.exec_driver_sql("PRAGMA table_info(sb_meldungen)")}

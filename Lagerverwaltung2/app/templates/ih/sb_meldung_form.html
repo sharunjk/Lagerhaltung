@@ -6,6 +6,7 @@
 <h1 class="mb-1">{{ "Neue Meldung" if neu else "Meldung bearbeiten" }}</h1>
 {% if neu %}<p class="text-muted mb-4">Wird der Schicht <b>{{ slot_text }}</b> zugeordnet, mit Ihrem Namen und der Uhrzeit.</p>{% endif %}
 {% if fehler %}<div class="mb-4 rounded-md border px-4 py-3 text-sm font-medium flash-fehler max-w-3xl">{{ fehler }}</div>{% endif %}
+{% if sperre is defined and sperre %}<div class="mb-4 rounded-md border border-warn bg-warn/10 px-4 py-3 text-sm max-w-3xl">🔒 <b>Verriegelt seit der Übergabe am {{ sperre.beendet_am|datum }}.</b> Speichern nur mit dem Passwort von <b>{{ m.erstellt_von }}</b> und Grund (Felder unten). Ergänzungen und Status gehen ohne Passwort an der Meldung.</div>{% endif %}
 <form method="post" class="max-w-3xl space-y-5 mt-4" x-data="{still: {{ 'true' if f.get('stillstand') in ('on', True) else 'false' }}, nachtrag: {{ 'true' if f.get('nachtrag') == 'on' else 'false' }}}">
   {% if neu %}
   <section class="panel p-4 space-y-3" :class="nachtrag ? 'border-warn' : ''">
@@ -51,7 +52,17 @@
     {% if neu %}
     <button class="btn btn-primary btn-lg" name="weiter" value="dashboard">Speichern</button>
     <button class="btn btn-lg" name="weiter" value="meldung">Speichern und Meldung öffnen</button>
-    {% else %}<button class="btn btn-primary btn-lg">Änderungen speichern</button>{% endif %}
+    {% else %}
+    {% if sperre %}
+    <section class="panel p-4 border-l-4 border-l-warn basis-full w-full space-y-3">
+      <p class="text-sm"><b>🔒 Verriegelt:</b> Die Schicht wurde am {{ sperre.beendet_am|datum }} von {{ sperre.beendet_von }} übergeben. Eine Änderung ist nur mit dem <b>Passwort von {{ m.erstellt_von }}</b> (hat die Meldung angelegt) und mit Grund möglich; sie wird im Verlauf und im Protokoll festgehalten. Ergänzungen und Statuswechsel gehen ohne Passwort direkt an der Meldung.</p>
+      <div class="grid sm:grid-cols-2 gap-3">
+        <div><label class="label" for="pa">Passwort von {{ m.erstellt_von }}</label><input id="pa" type="password" name="passwort_anleger" required autocomplete="off" class="field"></div>
+        <div><label class="label" for="gr">Grund der Änderung</label><input id="gr" name="grund" value="{{ f.get('grund') or '' }}" required maxlength="300" class="field" placeholder="z. B. Tippfehler in der Tag-Nr."></div>
+      </div>
+    </section>
+    {% endif %}
+    <button class="btn btn-primary btn-lg">Änderungen speichern</button>{% endif %}
     <a href="{{ '/ih/schichtbuch' if neu else '/ih/schichtbuch/meldung/' ~ m.id }}" class="btn btn-lg">Abbrechen</a>
   </div>
 </form>

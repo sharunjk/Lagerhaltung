@@ -1,0 +1,19 @@
+Neu in 2.14.0 - Schichtbuch: Verriegelung nach der Uebergabe, Stickstoffbuendel:
+
+Verriegelung:
+- Ist eine Schicht uebergeben, sind ihre Meldungen verriegelt. Ergaenzen und Status aendern gehen weiter
+  (wird angehaengt, nichts ueberschrieben).
+- Inhalt einer verriegelten Meldung aendern: nur mit dem Passwort dessen, der sie angelegt hat, und mit Grund.
+  Steht im Verlauf der Meldung und im Protokoll.
+- "Schicht wieder oeffnen": nur mit dem Passwort dessen, der uebergeben hat.
+
+Stickstoffbuendel (Schichtbuch -> Einrichten -> "Stickstoffbuendel bei der Uebergabe", ein-/ausschaltbar):
+- Eingeschaltet: beim Schichtende ist der aktuelle Stand jedes Buendels Pflicht (dazu "ist angeschlossen",
+  Bemerkung). Die naechste Schicht sieht den Stand im Schichtbuch, mit Aenderung zur letzten Uebergabe und
+  Warnung unter einem einstellbaren Mindeststand. Verlauf mit Excel-Export.
+- Ausgeschaltet (Standard): Uebergabe wie bisher.
+
+Datenbank: eine neue Spalte. Beim ersten Start laeuft die Aktualisierung erst als Probelauf an einer Kopie, vorher
+wird gesichert (vor_update_...).
+
+Enthaelt alles aus 2.13.0, 2.12.0, 2.11.0, 2.10.0, 2.9.0, 2.8.x, 2.7.x, 2.6.0, 2.5.0, 2.4.0, 2.3.1 und 2.3.0.
