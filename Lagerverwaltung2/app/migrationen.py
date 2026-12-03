@@ -72,6 +72,10 @@ def _m7_stickstoff(con: Connection) -> None:
     _spalte_ergaenzen(con, "sb_schichten", "stickstoff", "TEXT")
 
 
+def _m8_argon(con: Connection) -> None:
+    _spalte_ergaenzen(con, "sb_schichten", "argon", "TEXT")
+
+
 # (Nummer, Beschreibung, Funktion) – nur anhängen, nie ändern oder entfernen
 MIGRATIONEN = [
     (1, "Buchungen: Preis zum Buchungszeitpunkt und Auftragsbezug; Reservierungen: Auftragsbezug", _m1_buchungen_preis_auftrag),
@@ -81,6 +85,7 @@ MIGRATIONEN = [
     (5, "Artikel: Sets aus mehreren Artikeln", _m5_sets),
     (6, "Schichtbuch: Vertretung; Montage: Lage der Dichtung (innen/mitte/außen)", _m6_schichtbuch_montage),
     (7, "Schichtbuch: Stand der Stickstoffbündel bei der Übergabe", _m7_stickstoff),
+    (8, "Schichtbuch: Stand der Argonflaschenbündel bei der Übergabe", _m8_argon),
 ]
 
 

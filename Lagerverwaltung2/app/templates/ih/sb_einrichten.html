@@ -52,17 +52,21 @@
       <p class="text-xs text-muted mt-2">Aufgeführt sind alle aktiven Benutzer mit einer Rolle in der Instandhaltung. Neue Benutzer legt der Administrator unter Einstellungen → Benutzer an.</p></div>
   </form>
 
-  <form id="stickstoff" method="post" action="/ih/schichtbuch/einrichten/stickstoff" class="panel p-4 space-y-3">
-    <h2>Stickstoffbündel bei der Übergabe</h2>
-    <label class="flex items-start gap-2"><input type="checkbox" name="aktiv" class="mt-1" {% if n2_einst.aktiv %}checked{% endif %}>
-      <span><b>Eingeschaltet:</b> Beim Schichtende ist der aktuelle Stand jedes Bündels ein Pflichtfeld; die nächste Schicht sieht ihn im Schichtbuch. Ausgeschaltet wird ganz normal ohne diese Angabe übergeben.</span></label>
-    <div><label class="label" for="n2bu">Bündel (ein Name je Zeile)</label><textarea id="n2bu" name="buendel" rows="3" class="field">{{ n2_einst.buendel|join("\n") }}</textarea></div>
-    <div class="grid grid-cols-2 gap-3">
-      <div><label class="label" for="n2e">Einheit</label><input id="n2e" name="einheit" value="{{ n2_einst.einheit }}" class="field" maxlength="20" placeholder="bar"></div>
-      <div><label class="label" for="n2m">Warnung unter (optional)</label><input id="n2m" name="mindest" value="{{ n2_einst.mindest|num if n2_einst.mindest is not none else '' }}" inputmode="decimal" class="field" placeholder="z. B. 50"></div>
+  {% for g in gase %}
+  <form id="{{ g.pfad }}" method="post" action="/ih/schichtbuch/einrichten/{{ g.pfad }}" class="panel p-4 space-y-3">
+    <h2>{{ g.titel }} bei der Übergabe</h2>
+    <label class="flex items-start gap-2"><input type="checkbox" name="aktiv" class="mt-1" {% if g.aktiv %}checked{% endif %}>
+      <span><b>Eingeschaltet:</b> Beim Schichtende ist der aktuelle Stand {{ "des Bündels" if g.buendel|length == 1 else "jedes Bündels" }} ein Pflichtfeld; die nächste Schicht sieht ihn im Schichtbuch. Ausgeschaltet wird ganz normal ohne diese Angabe übergeben.</span></label>
+    <div class="grid grid-cols-3 gap-3">
+      <div><label class="label" for="{{ g.gas }}_anz">Anzahl im Käfig</label><input id="{{ g.gas }}_anz" name="anzahl" type="number" min="1" max="12" value="{{ g.buendel|length }}" class="field"></div>
+      <div><label class="label" for="{{ g.gas }}_e">Einheit</label><input id="{{ g.gas }}_e" name="einheit" value="{{ g.einheit }}" class="field" maxlength="20" placeholder="bar"></div>
+      <div><label class="label" for="{{ g.gas }}_m">Warnung unter</label><input id="{{ g.gas }}_m" name="mindest" value="{{ g.mindest|num if g.mindest is not none else '' }}" inputmode="decimal" class="field" placeholder="optional"></div>
     </div>
+    <div><label class="label" for="{{ g.gas }}_bu">Bezeichnungen (optional, eine je Zeile)</label><textarea id="{{ g.gas }}_bu" name="buendel" rows="{{ [g.buendel|length, 2]|max }}" class="field">{{ g.buendel|join("\n") }}</textarea>
+      <p class="text-xs text-muted mt-1">Fehlende Bezeichnungen werden ergänzt; überzählige Zeilen fallen bei kleinerer Anzahl weg.</p></div>
     <button class="btn btn-primary">Speichern</button>
   </form>
+  {% endfor %}
   <form id="typen" method="post" action="/ih/schichtbuch/einrichten/typen" class="panel p-4 space-y-2">
     <h2>Ereignistypen</h2>
     <textarea name="typen" rows="9" class="field" aria-label="Ereignistypen, einer je Zeile">{{ typen|join("\n") }}</textarea>

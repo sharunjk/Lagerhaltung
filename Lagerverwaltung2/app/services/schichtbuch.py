@@ -157,7 +157,8 @@ def schicht_holen(con: Connection, datum: date, zeit_id: int, team_id: int | Non
     """Schicht zu Datum und Schichtzeit – bei Bedarf anlegen (Team = Team des ersten Eintrags)."""
     sid = con.execute(select(sb_schichten.c.id).where(sb_schichten.c.datum == datum, sb_schichten.c.zeit_id == zeit_id)).scalar()
     if sid:
-        if team_id and not con.execute(select(sb_schichten.c.team_id).where(sb_schichten.c.id == sid)).scalar():
+        s = con.execute(select(sb_schichten.c.team_id, sb_schichten.c.beendet_am).where(sb_schichten.c.id == sid)).first()
+        if team_id and not s.team_id and not s.beendet_am:  # übergebene Schicht bleibt unverändert (verriegelt)
             con.execute(update(sb_schichten).where(sb_schichten.c.id == sid).values(team_id=team_id))
         return sid
     return con.execute(insert(sb_schichten).values(datum=datum, zeit_id=zeit_id, team_id=team_id)).inserted_primary_key[0]
@@ -221,6 +222,9 @@ def beginnen(con: Connection, datum: date, zeit_id: int, team_id: int | None, sc
              vertretung_fuer: str = "") -> int:
     sid = schicht_holen(con, datum, zeit_id, team_id)
     s = con.execute(select(sb_schichten).where(sb_schichten.c.id == sid)).mappings().first()
+    if s["beendet_am"]:  # ab 2.15.0: übergebene Schicht ist verriegelt – Team/Schichtführer nicht mehr überschreiben
+        raise SchichtFehler(f"Diese Schicht ({datum:%d.%m.%Y}) ist schon übergeben und verriegelt. "
+                            "Bitte die nächste Schicht beginnen (oder die Schicht mit Passwort wieder öffnen).")
     werte = {"team_id": team_id or s["team_id"], "schichtfuehrer": (schichtfuehrer or "").strip()[:200] or benutzer,
              "vertretung_fuer": (vertretung_fuer or "").strip()[:200] or None}
     if not s["begonnen_am"]:
@@ -250,6 +254,12 @@ def uebernehmen_schicht(con: Connection, sid: int, team_id: int | None, schichtf
     con.execute(insert(sb_schicht_wechsel).values(schicht_id=sid, zeit=jetzt, benutzer=benutzer, team_id=werte["team_id"], schichtfuehrer=name,
                                                   vertretung_fuer=werte["vertretung_fuer"], vorher=vorher, grund=(grund or "").strip()[:300] or None))
     return schicht(con, sid)
+
+
+def gase_spalten(gase: dict[str, dict] | None) -> dict:
+    """{"n2": {...}, "ar": {...}} -> Spaltenwerte (stickstoff, argon) als JSON."""
+    from .sperre_sb import GASE
+    return {GASE[g]["spalte"]: json.dumps(d, ensure_ascii=False) for g, d in (gase or {}).items() if d and g in GASE}
 
 
 def wechsel(con: Connection, sid: int) -> list[dict]:
@@ -320,7 +330,7 @@ def wieder_oeffnen(con: Connection, sid: int, benutzer: str) -> dict:
 
 
 def beenden(con: Connection, sid: int, benutzer: str, uebergaben: dict[int, str], notiz: str,
-            handys: list[tuple[int, str]] | None = None, stickstoff: dict | None = None) -> int:
+            handys: list[tuple[int, str]] | None = None, gase: dict[str, dict] | None = None) -> int:
     """Schicht beenden: ausgewählte Meldungen an die nächste Schicht übergeben (mit Hinweis), Übergabenotiz speichern."""
     s = con.execute(select(sb_schichten).where(sb_schichten.c.id == sid)).mappings().first()
     if not s:
@@ -349,7 +359,7 @@ def beenden(con: Connection, sid: int, benutzer: str, uebergaben: dict[int, str]
     con.execute(update(sb_schichten).where(sb_schichten.c.id == sid).values(
         beendet_am=jetzt, beendet_von=benutzer, uebergabe_notiz=(notiz or "").strip() or None,
         begonnen_am=s["begonnen_am"] or jetzt, begonnen_von=s["begonnen_von"] or benutzer,
-        **({"stickstoff": json.dumps(stickstoff, ensure_ascii=False)} if stickstoff else {})))
+        **gase_spalten(gase)))
     if handys:  # ab 2.13.0: EX-Handy übergeben an …
         from .handys import uebergabe_speichern
         for hid, an in handys:
@@ -457,7 +467,7 @@ def nachtrag_schicht(con: Connection, zeitpunkt: datetime, team_id: int | None, 
     d, z = slot(con, zeitpunkt)
     sid = schicht_holen(con, d, z["id"], team_id)
     s = con.execute(select(sb_schichten).where(sb_schichten.c.id == sid)).mappings().first()
-    if (schichtfuehrer or "").strip() and not s["schichtfuehrer"]:
+    if (schichtfuehrer or "").strip() and not s["schichtfuehrer"] and not s["beendet_am"]:
         con.execute(update(sb_schichten).where(sb_schichten.c.id == sid).values(schichtfuehrer=schichtfuehrer.strip()[:200]))
     return sid
 

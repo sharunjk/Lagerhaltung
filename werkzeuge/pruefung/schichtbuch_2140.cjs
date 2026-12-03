@@ -1,4 +1,4 @@
-// 2.14.0 im Browser mit Demodaten: Stickstoffbündel einschalten, Übergabe mit Pflichtfeld, Anzeige für die nächste Schicht,
+// 2.14.0/2.15.0 im Browser mit Demodaten: Stickstoff- und Argonbündel einschalten, Übergabe mit Pflichtfeld, Anzeige für die nächste Schicht,
 // Meldung nach der Übergabe verriegelt (Änderung nur mit Passwort des Anlegenden), Schicht wieder öffnen nur mit Passwort,
 // Stickstoff-Verlauf, ausschalten. Aufruf: node schichtbuch_2140.cjs <baseUrl> <ausgabe>
 const { chromium, devices } = require("playwright");
@@ -45,6 +45,12 @@ async function login(page, name, pw) {
   await a.locator("#stickstoff").screenshot({ path: `${OUT}/01_einrichten.png` });
   await klick(a, "#stickstoff button:has-text('Speichern')");
   schritt("Stickstoff eingeschaltet", (await text(a)).includes("eingeschaltet"));
+  await a.check("#argon input[name=aktiv]");
+  schritt("Argon: Vorgabe 1 Bündel im Käfig", (await a.inputValue("#argon input[name=anzahl]")) === "1");
+  await a.fill("#argon input[name=mindest]", "30");
+  await a.locator("#argon").screenshot({ path: `${OUT}/01b_einrichten_argon.png` });
+  await klick(a, "#argon button:has-text('Speichern')");
+  schritt("Argon eingeschaltet (1 im Käfig)", (await text(a)).includes("eingeschaltet (1 im Käfig)"));
 
   // Schicht, Meldung, Übergabe mit Pflichtfeld
   await a.goto(BASE + "/ih/schichtbuch");
@@ -63,10 +69,15 @@ async function login(page, name, pw) {
   await a.fill("input[name=n2_1]", "45");
   await a.check("input[name=n2_an][value='0']");
   await a.fill("input[name=n2_bemerkung]", "Bündel 2 bald tauschen");
+  schritt("Argon: ein Feld, keine Auswahl „angeschlossen“", (await a.locator("input[name=ar_0]").count()) === 1 && (await a.locator("input[name=ar_an]").count()) === 0);
+  await a.fill("input[name=ar_0]", "170");
   await a.locator("#stickstoff").screenshot({ path: `${OUT}/02_uebergabe_stickstoff.png` });
+  await a.locator("#argon").screenshot({ path: `${OUT}/02b_uebergabe_argon.png` });
   await klick(a, "button:has-text('Schicht beenden und übergeben')");
   let t = await a.textContent("#stickstoff");
   schritt("Dashboard zeigt Stand der Bündel, Warnung unter 50", t.includes("185 bar") && t.includes("45 bar") && t.includes("unter 50") && t.includes("angeschlossen"));
+  t = await a.textContent("#argon");
+  schritt("Dashboard zeigt Argonbündel", t.includes("Argonflaschenbündel") && t.includes("170 bar"));
   await a.screenshot({ path: `${OUT}/03_dashboard.png`, fullPage: true });
 
   // Verriegelung: zweiter Schichtführer will ändern
@@ -95,6 +106,8 @@ async function login(page, name, pw) {
   } else schritt("Wieder öffnen angeboten", false);
   await b.goto(BASE + "/ih/schichtbuch/stickstoff");
   schritt("Stickstoff-Verlauf", (await text(b)).includes("Stickstoffbündel 1: 185 bar"));
+  await b.goto(BASE + "/ih/schichtbuch/argon");
+  schritt("Argon-Verlauf", (await text(b)).includes("Argonbündel: 170 bar"));
   // ausschalten
   await a.goto(BASE + "/ih/schichtbuch/einrichten");
   await a.uncheck("#stickstoff input[name=aktiv]");

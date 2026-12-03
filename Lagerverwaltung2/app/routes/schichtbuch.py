@@ -72,8 +72,9 @@ def dashboard(request: Request, team: str = ""):
         aufgaben = aufg.fuer_team(con, sicht["id"] if sicht else None)
         aufgaben_n = aufg.anzahl_offen(con, sicht["id"] if sicht else None)
         wechsel = sb.wechsel(con, akt["id"]) if akt else []
-        n2_einst = sp.n2_einstellung(con)
-        n2_letzte = sp.n2_verlauf(con, 1) if n2_einst["aktiv"] else []
+        gase = [g for g in sp.alle_einstellungen(con) if g["aktiv"]]
+        for g in gase:
+            g["letzte"] = (sp.verlauf(con, g["gas"], 1) or [None])[0]
         ueberzogen = bool(akt and akt["begonnen_am"] and not akt["beendet_am"] and schluss <= jetzt)
         team_letzte = sb.letzte_schichten(con, beginn, 1, team_id=sicht["id"]) if sicht else []
         seit_ab = (team_letzte[0]["beendet_am"] or team_letzte[0]["schluss"]) if team_letzte else None
@@ -85,8 +86,8 @@ def dashboard(request: Request, team: str = ""):
                   team_letzte=team_letzte[0] if team_letzte else None, seit=seit, seit_ab=seit_ab, haengend=haengend,
                   auftraege=auftraege, STATUS=sb.STATUS, PRIO=sb.PRIO, jetzt=jetzt, naechste_text=sb.bezeichnung(nd, nz), n_beginn=n_beginn,
                   vorzeitig=vorzeitig, oeffnen_grund=oeffnen_grund, handy_ueb=handy_ueb, handys=handys, aufgaben=aufgaben,
-                  aufgaben_n=aufgaben_n, wechsel=wechsel, ueberzogen=ueberzogen, ASTATUS=aufg.STATUS, n2_einst=n2_einst,
-                  n2_letzte=n2_letzte[0] if n2_letzte else None, n2_lesen=sp.n2_lesen)
+                  aufgaben_n=aufgaben_n, wechsel=wechsel, ueberzogen=ueberzogen, ASTATUS=aufg.STATUS, gase=gase,
+                  gas_lesen=sp.lesen, GASE=sp.GASE)
 
 
 @router.post("/beginnen")
@@ -105,7 +106,11 @@ async def beginnen(request: Request):
         tid = int(f["team_id"]) if (f.get("team_id") or "").isdigit() and con.execute(
             select(sb_teams.c.id).where(sb_teams.c.id == int(f["team_id"]))).scalar() else None
         vertr = (f.get("vertretung_fuer") or "").strip() if f.get("vertretung") == "on" else ""
-        sid = sb.beginnen(con, d, z["id"], tid, f.get("schichtfuehrer") or me["name"], me["username"], vertr)
+        try:
+            sid = sb.beginnen(con, d, z["id"], tid, f.get("schichtfuehrer") or me["name"], me["username"], vertr)
+        except sb.SchichtFehler as e:
+            flash(request, str(e), "fehler")
+            return RedirectResponse("/ih/schichtbuch", status_code=303)
         audit(con, me["username"], "Schicht begonnen", sb.bezeichnung(d, z), {"schicht_id": sid, "team_id": tid, "vertretung_fuer": vertr or None})
     flash(request, f"Schicht {sb.bezeichnung(d, z)} begonnen. Bitte zuerst die offenen Übergaben lesen und übernehmen.")
     return RedirectResponse("/ih/schichtbuch#uebergaben", status_code=303)
@@ -140,7 +145,7 @@ def papier(request: Request):
     _grunddaten()
     with db.engine().connect() as con:
         return render(request, "papier/schichtbuch.html", teams=sb.teams(con), zeiten=sb.zeiten(con), typen=sb.ereignistypen(con),
-                      n2_einst=sp.n2_einstellung(con))
+                      gase=[g for g in sp.alle_einstellungen(con) if g["aktiv"]])
 
 
 @router.post("/wieder-oeffnen")
@@ -331,10 +336,12 @@ def beenden_form(request: Request, schicht: str = ""):
             m["text_vor"] = m["uebergabe_text"] if m["uebergeben_schicht_id"] == sid else ""
         erledigt = [m for m in sb.der_schicht(con, sid) if m["status"] == "erledigt"]
         namen = [r[0] for r in con.execute(select(users.c.anzeigename).where(users.c.aktiv).order_by(users.c.anzeigename)) if r[0]]
-        n2_einst = sp.n2_einstellung(con)
-        n2_vorher = (sp.n2_verlauf(con, 1) or [None])[0] if n2_einst["aktiv"] else None
+        gase = [g for g in sp.alle_einstellungen(con) if g["aktiv"]]
+        for g in gase:  # Stand der letzten Übergabe als Hilfe, bei wieder geöffneter Schicht deren Werte
+            g["vorher"] = (sp.verlauf(con, g["gas"], 1) or [None])[0]
+            g["jetzt"] = sp.lesen(s.get(sp.GASE[g["gas"]]["spalte"]))
     return render(request, "ih/sb_beenden.html", s=s, offene=offene, erledigt=erledigt, STATUS=sb.STATUS, PRIO=sb.PRIO, handys=handys, namen=namen,
-                  n2_einst=n2_einst, n2_vorher=n2_vorher, n2_jetzt=sp.n2_lesen(s.get("stickstoff")))
+                  gase=gase)
 
 
 @router.post("/beenden")
@@ -349,12 +356,12 @@ async def beenden(request: Request):
         if fehlt:
             raise sb.SchichtFehler("EX-Handy übergeben: bitte angeben, an wen. Die Schicht ist noch nicht beendet.")
         with db.schreiben() as con:
-            n2_einst = sp.n2_einstellung(con)
-            n2 = sp.n2_aus_formular(f, n2_einst) if n2_einst["aktiv"] else None  # Pflichtfeld, wenn eingeschaltet
+            # Gasbündel (Stickstoff, Argon): Pflichtfelder, wenn eingeschaltet
+            gase = {g["gas"]: sp.aus_formular(f, g) for g in sp.alle_einstellungen(con) if g["aktiv"]}
             s = sb.schicht(con, sid)
-            n = sb.beenden(con, sid, me["username"], auswahl, f.get("notiz") or "", handys, n2)
+            n = sb.beenden(con, sid, me["username"], auswahl, f.get("notiz") or "", handys, gase)
             audit(con, me["username"], "Schicht beendet", s["text"] if s else str(sid), {"uebergaben": n, "ex_handys": [an for _, an in handys] or None,
-                                                                                    "stickstoff": sp.n2_text(n2) or None})
+                                                                                    **{sp.GASE[g]["spalte"]: sp.als_text(d) for g, d in gase.items()}})
     except (sb.SchichtFehler, sp.SperrFehler, ValueError) as e:
         flash(request, str(e), "fehler")
         return RedirectResponse(f"/ih/schichtbuch/beenden?schicht={sid}" if sid else "/ih/schichtbuch", status_code=303)
@@ -417,52 +424,90 @@ def einrichten(request: Request):
                     if r["id"] in ih_rolle or r["rolle"] == "admin"]
         anzahl = {t: n for t, n in con.execute(select(sb_mitglieder.c.team_id, func.count()).group_by(sb_mitglieder.c.team_id))}
         typen = sb.ereignistypen(con)
-        n2_einst = sp.n2_einstellung(con)
+        gase = sp.alle_einstellungen(con)
     from ..rechte import IH_ROLLEN
     return render(request, "ih/sb_einrichten.html", teams=teams, zeiten=zeiten, zuordnung=zuordnung, benutzer=benutzer, ih_rolle=ih_rolle,
-                  anzahl=anzahl, typen=typen, IH_ROLLEN=IH_ROLLEN, n2_einst=n2_einst)
+                  anzahl=anzahl, typen=typen, IH_ROLLEN=IH_ROLLEN, gase=gase)
+
+
+def _gas(pfad: str) -> str | None:
+    return next((g for g, d in sp.GASE.items() if d["pfad"] == pfad), None)
 
 
 @router.post("/einrichten/stickstoff")
 async def einrichten_stickstoff(request: Request):
+    return await einrichten_gas(request, "stickstoff")
+
+
+@router.post("/einrichten/argon")
+async def einrichten_argon(request: Request):
+    return await einrichten_gas(request, "argon")
+
+
+async def einrichten_gas(request: Request, pfad: str):
+    """Gasbündel einstellen (Pfad stickstoff | argon): ein/aus, Anzahl im Käfig, Bezeichnungen, Einheit, Warnung unter."""
     me = require_recht(request, "ih.schichtbuch.einrichten")
+    gas = _gas(pfad)
+    if not gas:
+        return RedirectResponse("/ih/schichtbuch/einrichten", status_code=303)
+    titel = sp.GASE[gas]["titel"]
     f = await request.form()
     try:
         with db.schreiben() as con:
-            w = sp.n2_speichern(con, f.get("aktiv") == "on", f.get("buendel") or "", f.get("einheit") or "", f.get("mindest") or "")
-            audit(con, me["username"], "Schichtbuch: Stickstoffbündel eingestellt", "", w)
+            w = sp.speichern(con, gas, f.get("aktiv") == "on", f.get("buendel") or "", f.get("einheit") or "", f.get("mindest") or "",
+                             f.get("anzahl") or "")
+            audit(con, me["username"], f"Schichtbuch: {titel} eingestellt", "", w)
     except sp.SperrFehler as e:
         flash(request, str(e), "fehler")
-        return RedirectResponse("/ih/schichtbuch/einrichten#stickstoff", status_code=303)
-    flash(request, "Stickstoffbündel: " + ("eingeschaltet – der Stand ist bei jeder Übergabe Pflicht." if w["aktiv"] else "ausgeschaltet."))
-    return RedirectResponse("/ih/schichtbuch/einrichten#stickstoff", status_code=303)
+        return RedirectResponse(f"/ih/schichtbuch/einrichten#{pfad}", status_code=303)
+    flash(request, f"{titel}: " + (f"eingeschaltet ({len(w['buendel'])} im Käfig) – der Stand ist bei jeder Übergabe Pflicht." if w["aktiv"] else "ausgeschaltet."))
+    return RedirectResponse(f"/ih/schichtbuch/einrichten#{pfad}", status_code=303)
 
 
-@router.get("/stickstoff")
-def stickstoff_verlauf(request: Request):
+def _gas_verlauf(request: Request, gas: str):
     require_recht(request, "ih.schichtbuch.ansehen")
     with db.engine().connect() as con:
-        return render(request, "ih/sb_stickstoff.html", rows=sp.n2_verlauf(con, 120), n2_einst=sp.n2_einstellung(con))
+        return render(request, "ih/sb_stickstoff.html", rows=sp.verlauf(con, gas, 120), n2_einst=sp.einstellung(con, gas))
 
 
-@router.get("/stickstoff/export.xlsx")
-def stickstoff_export(request: Request):
+def _gas_export(request: Request, gas: str):
     require_recht(request, "ih.schichtbuch.ansehen")
     with db.engine().connect() as con:
-        rows = sp.n2_verlauf(con, 10_000)
+        rows = sp.verlauf(con, gas, 10_000)
     namen = []
     for s in rows:
-        for w in s["n2"]["werte"]:
+        for w in s["gas"]["werte"]:
             if w["name"] not in namen:
                 namen.append(w["name"])
     kopf = ["Schicht", "Team", "Schichtführer", "Übergeben am", "Übergeben von"] + namen + ["Angeschlossen", "Einheit", "Bemerkung"]
     z = []
     for s in rows:
-        werte = {w["name"]: w["wert"] for w in s["n2"]["werte"]}
+        werte = {w["name"]: w["wert"] for w in s["gas"]["werte"]}
         z.append([s["text"], s["team"], s["schichtfuehrer"], s["beendet_am"], s["beendet_von"]] + [werte.get(n) for n in namen]
-                 + [", ".join(w["name"] for w in s["n2"]["werte"] if w.get("angeschlossen")), s["n2"].get("einheit"), s["n2"].get("bemerkung")])
-    return Response(tabelle_xlsx("Stickstoff", kopf, z), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers={"Content-Disposition": f'attachment; filename="Stickstoffbuendel_{date.today():%Y-%m-%d}.xlsx"'})
+                 + [", ".join(w["name"] for w in s["gas"]["werte"] if w.get("angeschlossen")), s["gas"].get("einheit"), s["gas"].get("bemerkung")])
+    datei = {"n2": "Stickstoffbuendel", "ar": "Argonbuendel"}[gas]
+    return Response(tabelle_xlsx(sp.GASE[gas]["titel"][:31], kopf, z), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{datei}_{date.today():%Y-%m-%d}.xlsx"'})
+
+
+@router.get("/stickstoff")
+def stickstoff_verlauf(request: Request):
+    return _gas_verlauf(request, "n2")
+
+
+@router.get("/stickstoff/export.xlsx")
+def stickstoff_export(request: Request):
+    return _gas_export(request, "n2")
+
+
+@router.get("/argon")
+def argon_verlauf(request: Request):
+    return _gas_verlauf(request, "ar")
+
+
+@router.get("/argon/export.xlsx")
+def argon_export(request: Request):
+    return _gas_export(request, "ar")
 
 
 @router.post("/einrichten/teams")

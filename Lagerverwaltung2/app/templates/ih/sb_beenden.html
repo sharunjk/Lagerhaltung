@@ -25,26 +25,27 @@
   <section class="panel p-4 text-sm"><h2 class="mb-1">In dieser Schicht erledigt</h2>
     <ul class="space-y-0.5">{% for m in erledigt %}<li>✓ <a class="hover:underline" href="/ih/schichtbuch/meldung/{{ m.id }}">{{ m.titel }}</a></li>{% endfor %}</ul></section>
   {% endif %}
-  {% if n2_einst.aktiv %}
-  {% set vor = n2_jetzt or {} %}{% set vw = {} %}{% for w in (vor.werte or []) %}{% set _ = vw.update({w.name: w}) %}{% endfor %}
-  {% set alt = {} %}{% for w in ((n2_vorher.n2.werte if n2_vorher else []) or []) %}{% set _ = alt.update({w.name: w}) %}{% endfor %}
-  <section class="panel p-4 border-l-4 border-l-primary" id="stickstoff">
-    <h2 class="mb-1">Stickstoffbündel – aktueller Stand <span class="text-crit">*</span></h2>
-    <p class="text-sm text-muted mb-3">Pflichtfeld: Stand jedes Bündels jetzt ablesen und eintragen. Die nächste Schicht sieht die Werte im Schichtbuch.{% if n2_vorher %} Zuletzt übergeben: {{ n2_vorher.beendet_am|datum }}.{% endif %}</p>
+  {% for g in gase %}
+  {% set vor = g.jetzt or {} %}{% set vw = {} %}{% for w in (vor.werte or []) %}{% set _ = vw.update({w.name: w}) %}{% endfor %}
+  {% set alt = {} %}{% for w in ((g.vorher.gas.werte if g.vorher else []) or []) %}{% set _ = alt.update({w.name: w}) %}{% endfor %}
+  {% set p = g.gas %}{% set einzeln = g.buendel|length == 1 %}
+  <section class="panel p-4 border-l-4 border-l-primary" id="{{ g.pfad }}">
+    <h2 class="mb-1">{{ g.titel }} – aktueller Stand <span class="text-crit">*</span></h2>
+    <p class="text-sm text-muted mb-3">Pflichtfeld: Stand {{ "des Bündels" if einzeln else "jedes Bündels" }} jetzt ablesen und eintragen. Die nächste Schicht sieht die Werte im Schichtbuch.{% if g.vorher %} Zuletzt übergeben: {{ g.vorher.beendet_am|datum }}.{% endif %}</p>
     <div class="grid sm:grid-cols-2 gap-4">
-    {% for name in n2_einst.buendel %}
+    {% for name in g.buendel %}
       <div class="rounded-md border border-line p-3">
-        <label class="label" for="n2_{{ loop.index0 }}">{{ name }}</label>
-        <div class="flex items-center gap-2"><input id="n2_{{ loop.index0 }}" name="n2_{{ loop.index0 }}" required inputmode="decimal" class="field w-32 text-lg font-semibold"
-            value="{{ vw[name].wert|num if name in vw else '' }}" placeholder="{{ alt[name].wert|num if name in alt else '' }}"><span class="text-muted">{{ n2_einst.einheit }}</span></div>
-        {% if name in alt %}<p class="text-xs text-muted mt-1">bei der letzten Übergabe: {{ alt[name].wert|num }} {{ n2_einst.einheit }}{% if alt[name].angeschlossen %}, angeschlossen{% endif %}</p>{% endif %}
-        <label class="flex items-center gap-2 text-sm mt-2"><input type="radio" name="n2_an" value="{{ loop.index0 }}" {% if (name in vw and vw[name].angeschlossen) or (not vw and name in alt and alt[name].angeschlossen) %}checked{% endif %}> ist angeschlossen</label>
+        <label class="label" for="{{ p }}_{{ loop.index0 }}">{{ name }}</label>
+        <div class="flex items-center gap-2"><input id="{{ p }}_{{ loop.index0 }}" name="{{ p }}_{{ loop.index0 }}" required inputmode="decimal" class="field w-32 text-lg font-semibold"
+            value="{{ vw[name].wert|num if name in vw else '' }}" placeholder="{{ alt[name].wert|num if name in alt else '' }}"><span class="text-muted">{{ g.einheit }}</span></div>
+        {% if name in alt %}<p class="text-xs text-muted mt-1">bei der letzten Übergabe: {{ alt[name].wert|num }} {{ g.einheit }}{% if alt[name].angeschlossen %}, angeschlossen{% endif %}</p>{% endif %}
+        {% if not einzeln %}<label class="flex items-center gap-2 text-sm mt-2"><input type="radio" name="{{ p }}_an" value="{{ loop.index0 }}" {% if (name in vw and vw[name].angeschlossen) or (not vw and name in alt and alt[name].angeschlossen) %}checked{% endif %}> ist angeschlossen</label>{% endif %}
       </div>
     {% endfor %}
     </div>
-    <div class="mt-3"><label class="label" for="n2b">Bemerkung (optional)</label><input id="n2b" name="n2_bemerkung" value="{{ vor.bemerkung or '' }}" maxlength="500" class="field" placeholder="z. B. Bündel 2 leer, Tausch bestellt"></div>
+    <div class="mt-3"><label class="label" for="{{ p }}b">Bemerkung (optional)</label><input id="{{ p }}b" name="{{ p }}_bemerkung" value="{{ vor.bemerkung or '' }}" maxlength="500" class="field" placeholder="z. B. Bündel bald leer, Tausch bestellt"></div>
   </section>
-  {% endif %}
+  {% endfor %}
   {% if handys %}
   <section class="panel p-4" id="ex-handy">
     <h2 class="mb-1">EX-Handy</h2>

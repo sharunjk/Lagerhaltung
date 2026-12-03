@@ -505,6 +505,10 @@ Fehler aus dem Betrieb nachgestellt (`tests/test_2130.py`): Nachtschicht Team Gr
 
 Tests `tests/test_2140.py`: vor der Übergabe frei änderbar; danach ohne Passwort, mit fremdem Passwort und ohne Grund keine Änderung, mit Passwort des Anlegenden und Grund geändert (Verlauf, Audit mit Freigebendem); Ergänzen/Status ohne Passwort; Anlegender inaktiv → gesperrt. Wieder öffnen nur mit Passwort des Übergebenden (falsch abgelehnt, richtig geöffnet, Audit), danach wieder frei änderbar. Stickstoff: standardmäßig aus; Einschalten nur mit Einrichte-Recht; Pflicht (fehlender/ungültiger Wert → Schicht nicht beendet); gespeicherte Werte, Anzeige für die nächste Schicht, Differenz, Warnung unter Mindeststand, Verlauf, Excel, Papierformular; ausgeschaltet normale Übergabe. Angepasst: `test_290` (wieder öffnen jetzt mit Passwort) und `notfall_app.cjs`. Browser `werkzeuge/pruefung/schichtbuch_2140.cjs`: 12 Schritte ohne Fehler; Regression `schichtbuch_2130`, `notfall_app`, `schichtbuch` ohne Fehler. 215 Tests grün (2 übersprungen).
 
+## Nachtrag: Argonflaschenbündel 2.15.0
+
+Tests `tests/test_2150.py`: Argon standardmäßig aus, Vorgabe 1 Bündel, Anzahl 0/13/x abgelehnt, Pflichtfeld (Schicht nicht beendet ohne Stand), gespeicherte Werte, Anzeige für die nächste Schicht und in den vorherigen Schichten, Differenz, Warnung, Verlauf, Excel, Papierformular; Stickstoff (3) und Argon (2) gleichzeitig mit „angeschlossen“; Anzahl ändern (Vorgabe-Namen neu nummeriert, eigene Namen bleiben); Argon aus, Stickstoff an. Dabei gefunden und behoben: Ein direkter Aufruf „Schicht beginnen“ für dieselbe Schichtzeit überschrieb Team und Schichtführer einer schon übergebenen Schicht (an der Verriegelung aus 2.14.0 vorbei; die Oberfläche bot den Knopf nicht an) – jetzt abgelehnt; Nachträge füllen leere Schichtdaten einer übergebenen Schicht nicht mehr nach. Browser `schichtbuch_2140.cjs` um Argon erweitert: 17 Schritte ohne Fehler; Regression `schichtbuch_2130`, `notfall_app`, `schichtbuch` ohne Fehler. 219 Tests grün (2 übersprungen).
+
 ## Anhang B – Neue Tests (`tests/test_pruefung.py`)
 
 | Test | sichert ab |

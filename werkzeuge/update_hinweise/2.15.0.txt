@@ -1,0 +1,16 @@
+Neu in 2.15.0 - Argonflaschenbuendel bei der Schichtuebergabe:
+
+- Wie die Stickstoffbuendel: Schichtbuch -> Einrichten -> "Argonflaschenbuendel bei der Uebergabe" ein- und
+  ausschalten. Eingeschaltet ist der Stand beim Schichtende Pflicht; die naechste Schicht sieht ihn im
+  Schichtbuch (mit Aenderung zur letzten Uebergabe, Warnung unter einstellbarem Mindeststand, Verlauf, Excel).
+- Vorgabe: 1 Buendel im Kaefig. "Anzahl im Kaefig" ist fuer Argon und Stickstoff einstellbar (1 bis 12),
+  Bezeichnungen optional.
+- Stickstoff und Argon koennen gleichzeitig eingeschaltet sein.
+
+Behoben: Eine bereits uebergebene Schicht liess sich ueber einen direkten Aufruf "Schicht beginnen" mit anderem
+Team/Schichtfuehrer ueberschreiben. Jetzt abgelehnt (Verriegelung gilt durchgaengig).
+
+Datenbank: eine neue Spalte. Beim ersten Start laeuft die Aktualisierung erst als Probelauf an einer Kopie, vorher
+wird gesichert (vor_update_...).
+
+Enthaelt alles aus 2.14.0, 2.13.0, 2.12.0, 2.11.0, 2.10.0, 2.9.0, 2.8.x, 2.7.x, 2.6.0, 2.5.0, 2.4.0, 2.3.1 und 2.3.0.

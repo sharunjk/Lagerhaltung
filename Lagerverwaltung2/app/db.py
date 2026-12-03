@@ -449,6 +449,7 @@ sb_schichten = Table(
     Column("uebergabe_notiz", Text),
     Column("vertretung_fuer", String(200)),   # ab 2.13.0: Schichtführer vertritt …
     Column("stickstoff", Text),               # ab 2.14.0: Stand der Stickstoffbündel bei der Übergabe (JSON)
+    Column("argon", Text),                    # ab 2.15.0: Stand der Argonflaschenbündel bei der Übergabe (JSON)
     UniqueConstraint("datum", "zeit_id", name="uq_sb_schicht"),
 )
 
