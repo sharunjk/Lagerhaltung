@@ -31,14 +31,14 @@
   {% set p = g.gas %}{% set einzeln = g.buendel|length == 1 %}
   <section class="panel p-4 border-l-4 border-l-primary" id="{{ g.pfad }}">
     <h2 class="mb-1">{{ g.titel }} – aktueller Stand <span class="text-crit">*</span></h2>
-    <p class="text-sm text-muted mb-3">Pflichtfeld: Stand {{ "des Bündels" if einzeln else "jedes Bündels" }} jetzt ablesen und eintragen. Die nächste Schicht sieht die Werte im Schichtbuch.{% if g.vorher %} Zuletzt übergeben: {{ g.vorher.beendet_am|datum }}.{% endif %}</p>
+    <p class="text-sm text-muted mb-3">Pflichtfeld: Stand {{ "des Bündels" if einzeln else "jedes Bündels" }} jetzt ablesen und eintragen. Die nächste Schicht sieht die Werte im Schichtbuch.{% if g.jetzt and not s.beendet_am and g.vorher and g.vorher.art == "zwischen" %} <b>Vorbelegt mit dem Zwischenstand von {{ g.vorher.zeit.strftime("%H:%M") }} Uhr – bitte prüfen.</b>{% elif g.vorher %} Zuletzt eingetragen: {{ g.vorher.zeit|datum }}.{% endif %}</p>
     <div class="grid sm:grid-cols-2 gap-4">
     {% for name in g.buendel %}
       <div class="rounded-md border border-line p-3">
         <label class="label" for="{{ p }}_{{ loop.index0 }}">{{ name }}</label>
         <div class="flex items-center gap-2"><input id="{{ p }}_{{ loop.index0 }}" name="{{ p }}_{{ loop.index0 }}" required inputmode="decimal" class="field w-32 text-lg font-semibold"
             value="{{ vw[name].wert|num if name in vw else '' }}" placeholder="{{ alt[name].wert|num if name in alt else '' }}"><span class="text-muted">{{ g.einheit }}</span></div>
-        {% if name in alt %}<p class="text-xs text-muted mt-1">bei der letzten Übergabe: {{ alt[name].wert|num }} {{ g.einheit }}{% if alt[name].angeschlossen %}, angeschlossen{% endif %}</p>{% endif %}
+        {% if name in alt %}<p class="text-xs text-muted mt-1">{% if g.vorher.art == "zwischen" %}zuletzt eingetragen ({{ g.vorher.zeit|datum }}, {{ g.vorher.von }}){% else %}bei der letzten Übergabe{% endif %}: {{ alt[name].wert|num }} {{ g.einheit }}{% if alt[name].angeschlossen %}, angeschlossen{% endif %}</p>{% endif %}
         {% if not einzeln %}<label class="flex items-center gap-2 text-sm mt-2"><input type="radio" name="{{ p }}_an" value="{{ loop.index0 }}" {% if (name in vw and vw[name].angeschlossen) or (not vw and name in alt and alt[name].angeschlossen) %}checked{% endif %}> ist angeschlossen</label>{% endif %}
       </div>
     {% endfor %}

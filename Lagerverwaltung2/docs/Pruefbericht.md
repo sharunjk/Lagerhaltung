@@ -509,6 +509,10 @@ Tests `tests/test_2140.py`: vor der Übergabe frei änderbar; danach ohne Passwo
 
 Tests `tests/test_2150.py`: Argon standardmäßig aus, Vorgabe 1 Bündel, Anzahl 0/13/x abgelehnt, Pflichtfeld (Schicht nicht beendet ohne Stand), gespeicherte Werte, Anzeige für die nächste Schicht und in den vorherigen Schichten, Differenz, Warnung, Verlauf, Excel, Papierformular; Stickstoff (3) und Argon (2) gleichzeitig mit „angeschlossen“; Anzahl ändern (Vorgabe-Namen neu nummeriert, eigene Namen bleiben); Argon aus, Stickstoff an. Dabei gefunden und behoben: Ein direkter Aufruf „Schicht beginnen“ für dieselbe Schichtzeit überschrieb Team und Schichtführer einer schon übergebenen Schicht (an der Verriegelung aus 2.14.0 vorbei; die Oberfläche bot den Knopf nicht an) – jetzt abgelehnt; Nachträge füllen leere Schichtdaten einer übergebenen Schicht nicht mehr nach. Browser `schichtbuch_2140.cjs` um Argon erweitert: 17 Schritte ohne Fehler; Regression `schichtbuch_2130`, `notfall_app`, `schichtbuch` ohne Fehler. 219 Tests grün (2 übersprungen).
 
+## Nachtrag: Gasbündel während der Schicht 2.16.0
+
+Tests `tests/test_2160.py`: ausgeschaltet kein Formular und Eintrag abgelehnt; Rolle „Nur lesen“ 403; unvollständig abgelehnt; Zwischenstände Argon/Stickstoff gehören zur laufenden Schicht (mit Benutzer, Uhrzeit, „angeschlossen“), Anzeige im Schichtbuch, Differenz zum vorherigen Eintrag; Übergabe weiter Pflicht, vorbelegt mit dem letzten Zwischenstand; Verlauf und Excel mit Art; ohne laufende Schicht wird keine Schicht angelegt; Audit; Übergabe ohne Zwischenstand wie bisher. Browser `schichtbuch_2140.cjs` um Zwischenstand erweitert: 19 Schritte ohne Fehler; Regression `schichtbuch_2130`, `notfall_app`, `schichtbuch` ohne Fehler. 221 Tests grün (2 übersprungen).
+
 ## Anhang B – Neue Tests (`tests/test_pruefung.py`)
 
 | Test | sichert ab |

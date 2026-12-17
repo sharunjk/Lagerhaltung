@@ -340,6 +340,9 @@ def beenden_form(request: Request, schicht: str = ""):
         for g in gase:  # Stand der letzten Übergabe als Hilfe, bei wieder geöffneter Schicht deren Werte
             g["vorher"] = (sp.verlauf(con, g["gas"], 1) or [None])[0]
             g["jetzt"] = sp.lesen(s.get(sp.GASE[g["gas"]]["spalte"]))
+            v = g["vorher"]
+            if not g["jetzt"] and v and v["art"] == "zwischen" and v["schicht_id"] == s["id"]:
+                g["jetzt"] = v["gas"]  # ab 2.16.0: Zwischenstand dieser Schicht vorbelegen – bei der Übergabe nur prüfen/bestätigen
     return render(request, "ih/sb_beenden.html", s=s, offene=offene, erledigt=erledigt, STATUS=sb.STATUS, PRIO=sb.PRIO, handys=handys, namen=namen,
                   gase=gase)
 
@@ -430,6 +433,31 @@ def einrichten(request: Request):
                   anzahl=anzahl, typen=typen, IH_ROLLEN=IH_ROLLEN, gase=gase)
 
 
+@router.post("/gasstand/{pfad}")
+async def gasstand(request: Request, pfad: str):
+    """Stand der Gasbündel während der Schicht eintragen (ab 2.16.0) – zusätzlich zur Pflichtangabe bei der Übergabe."""
+    me = require_recht(request, "ih.schichtbuch.schreiben")
+    gas = _gas(pfad)
+    if not gas:
+        return RedirectResponse("/ih/schichtbuch", status_code=303)
+    f = await request.form()
+    try:
+        with db.schreiben() as con:
+            einst = sp.einstellung(con, gas)
+            if not einst["aktiv"]:
+                raise sp.SperrFehler(f"{einst['titel']}: die Abfrage ist ausgeschaltet (Schichtbuch → Einrichten).")
+            d, z = sb.laufender_slot(con)
+            s = sb.schicht(con, datum=d, zeit_id=z["id"])  # nichts anlegen; nur eine laufende Schicht bekommt den Eintrag
+            sid = s["id"] if s and s["begonnen_am"] and not s["beendet_am"] else None
+            daten = sp.zwischenstand(con, einst, f, me["username"], sid, datetime.now().replace(microsecond=0))
+            audit(con, me["username"], f"{einst['titel']}: Stand eingetragen", s["text"] if sid else "", {einst["pfad"]: sp.als_text(daten)})
+    except sp.SperrFehler as e:
+        flash(request, str(e), "fehler")
+        return RedirectResponse(f"/ih/schichtbuch#{pfad}", status_code=303)
+    flash(request, f"{einst['titel']}: Stand eingetragen ({sp.als_text(daten)}).")
+    return RedirectResponse(f"/ih/schichtbuch#{pfad}", status_code=303)
+
+
 def _gas(pfad: str) -> str | None:
     return next((g for g, d in sp.GASE.items() if d["pfad"] == pfad), None)
 
@@ -479,12 +507,13 @@ def _gas_export(request: Request, gas: str):
         for w in s["gas"]["werte"]:
             if w["name"] not in namen:
                 namen.append(w["name"])
-    kopf = ["Schicht", "Team", "Schichtführer", "Übergeben am", "Übergeben von"] + namen + ["Angeschlossen", "Einheit", "Bemerkung"]
+    kopf = ["Schicht", "Team", "Schichtführer", "Zeit", "Eingetragen von"] + namen + ["Angeschlossen", "Einheit", "Bemerkung", "Art"]
     z = []
     for s in rows:
         werte = {w["name"]: w["wert"] for w in s["gas"]["werte"]}
         z.append([s["text"], s["team"], s["schichtfuehrer"], s["beendet_am"], s["beendet_von"]] + [werte.get(n) for n in namen]
-                 + [", ".join(w["name"] for w in s["gas"]["werte"] if w.get("angeschlossen")), s["gas"].get("einheit"), s["gas"].get("bemerkung")])
+                 + [", ".join(w["name"] for w in s["gas"]["werte"] if w.get("angeschlossen")), s["gas"].get("einheit"), s["gas"].get("bemerkung"),
+                    "Übergabe" if s["art"] == "uebergabe" else "während der Schicht"])
     datei = {"n2": "Stickstoffbuendel", "ar": "Argonbuendel"}[gas]
     return Response(tabelle_xlsx(sp.GASE[gas]["titel"][:31], kopf, z), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="{datei}_{date.today():%Y-%m-%d}.xlsx"'})

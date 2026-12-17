@@ -60,7 +60,18 @@ async function login(page, name, pw) {
   await a.fill("input[name=titel]", "Kompressor K-1 laut");
   await klick(a, "button:has-text('Speichern und Meldung öffnen')");
   const mid = a.url().match(/meldung\/(\d+)/)[1];
+  // 2.16.0: Stand während der Schicht eintragen
+  await a.goto(BASE + "/ih/schichtbuch");
+  if (!(await a.isVisible("#argon input[name=ar_0]"))) await a.click("#argon summary:has-text('Stand jetzt eintragen')");
+  await a.fill("#argon input[name=ar_0]", "172");
+  await a.fill("#argon input[name=ar_bemerkung]", "Rundgang Demo");
+  await a.locator("#argon").screenshot({ path: `${OUT}/02a_zwischenstand_eingabe.png` });
+  await klick(a, "#argon button:has-text('Stand speichern')");
+  let zt = await a.textContent("#argon");
+  schritt("Zwischenstand gespeichert und angezeigt", zt.includes("Zwischenstand") && zt.includes("172 bar") && zt.includes("Rundgang Demo"));
+  await a.locator("#argon").screenshot({ path: `${OUT}/02c_zwischenstand_anzeige.png` });
   await a.goto(BASE + "/ih/schichtbuch/beenden");
+  schritt("Übergabe mit Zwischenstand vorbelegt", (await a.inputValue("input[name=ar_0]")) === "172" && (await a.textContent("#argon")).includes("Vorbelegt mit dem Zwischenstand"));
   await a.click("button:has-text('Schicht beenden und übergeben')");
   await a.waitForTimeout(300);
   schritt("Ohne Stickstoffstand: Formular wird nicht abgeschickt", a.url().endsWith("/ih/schichtbuch/beenden")
@@ -107,7 +118,7 @@ async function login(page, name, pw) {
   await b.goto(BASE + "/ih/schichtbuch/stickstoff");
   schritt("Stickstoff-Verlauf", (await text(b)).includes("Stickstoffbündel 1: 185 bar"));
   await b.goto(BASE + "/ih/schichtbuch/argon");
-  schritt("Argon-Verlauf", (await text(b)).includes("Argonbündel: 170 bar"));
+  schritt("Argon-Verlauf mit Übergabe und Zwischenstand", (await text(b)).includes("Argonbündel: 170 bar") && (await text(b)).includes("Argonbündel: 172 bar") && (await text(b)).includes("während der Schicht"));
   // ausschalten
   await a.goto(BASE + "/ih/schichtbuch/einrichten");
   await a.uncheck("#stickstoff input[name=aktiv]");

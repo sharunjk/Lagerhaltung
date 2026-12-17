@@ -1,0 +1,15 @@
+Neu in 2.16.0 - Gasbuendel (Stickstoff, Argon) auch waehrend der Schicht eintragen:
+
+- Im Schichtbuch rechts im Kasten des Gases: "Stand jetzt eintragen" -> Werte (bei mehreren Buendeln
+  "angeschlossen"), Bemerkung, "Stand speichern". Geht jederzeit waehrend der Schicht, beliebig oft.
+- Der Eintrag gehoert zur laufenden Schicht und steht mit Name und Uhrzeit als "Zwischenstand" im Schichtbuch
+  und im Verlauf (Art: Uebergabe / waehrend der Schicht, auch im Excel-Export). Nur angehaengt, nie
+  ueberschrieben - eine Korrektur ist ein neuer Eintrag.
+- Bei der Uebergabe bleibt der Stand Pflicht; die Felder sind mit dem letzten Zwischenstand dieser Schicht
+  vorbelegt und muessen nur geprueft werden.
+
+Datenbank: eine neue Tabelle. Beim ersten Start laeuft die Aktualisierung erst als Probelauf an einer Kopie, vorher
+wird gesichert (vor_update_...).
+
+Enthaelt alles aus 2.15.0, 2.14.0, 2.13.0, 2.12.0, 2.11.0, 2.10.0, 2.9.0, 2.8.x, 2.7.x, 2.6.0, 2.5.0, 2.4.0, 2.3.1
+und 2.3.0.

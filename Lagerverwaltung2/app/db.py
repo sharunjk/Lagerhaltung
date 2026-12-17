@@ -453,6 +453,16 @@ sb_schichten = Table(
     UniqueConstraint("datum", "zeit_id", name="uq_sb_schicht"),
 )
 
+sb_gasstaende = Table(
+    "sb_gasstaende", md,  # ab 2.16.0: Stand der Gasbündel während der Schicht (Zwischenstand) – nur anhängen, nie überschreiben
+    Column("id", Integer, primary_key=True),
+    Column("gas", String(4), nullable=False, index=True),          # n2 | ar
+    Column("schicht_id", Integer, ForeignKey("sb_schichten.id", ondelete="SET NULL"), index=True),
+    Column("zeit", DateTime, nullable=False),
+    Column("benutzer", String(100)),
+    Column("daten", Text, nullable=False),                          # JSON wie bei der Übergabe: werte, einheit, bemerkung
+)
+
 sb_schicht_wechsel = Table(
     "sb_schicht_wechsel", md,  # ab 2.13.0: Schicht übernommen / Schichtführer gewechselt (Vertretung) – wer, wann, von wem
     Column("id", Integer, primary_key=True),

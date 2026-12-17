@@ -185,13 +185,29 @@
     <section class="panel p-4" id="{{ g.pfad }}">
       <h2 class="mb-1 flex items-center justify-between">{{ g.titel }} <a href="/ih/schichtbuch/{{ g.pfad }}" class="text-sm font-normal text-primary hover:underline">Verlauf</a></h2>
       {% if L %}
-      <p class="text-xs text-muted mb-2">Stand bei der Übergabe {{ L.text }} · {{ L.beendet_am|datum }} · {{ L.schichtfuehrer or L.beendet_von }}</p>
+      <p class="text-xs text-muted mb-2">{% if L.art == "zwischen" %}Zwischenstand {{ L.zeit|datum }} · {{ L.von }}{% if L.text %} ({{ L.text }}){% endif %}{% else %}Stand bei der Übergabe {{ L.text }} · {{ L.zeit|datum }} · {{ L.schichtfuehrer or L.von }}{% endif %}</p>
       <ul class="text-sm space-y-1">{% for w in L.gas.werte %}
         {% set niedrig = g.mindest is not none and w.wert < g.mindest %}
         <li class="flex justify-between gap-2 {{ 'text-crit font-semibold' if niedrig }}"><span>{{ w.name }}{% if w.angeschlossen %} <span class="status text-primary">angeschlossen</span>{% endif %}</span>
           <span class="tabular-nums font-semibold">{{ w.wert|num }} {{ L.gas.einheit }}{% if w.diff is not none and w.diff != 0 %} <span class="text-xs {{ 'text-crit' if w.diff < 0 else 'text-ok' }}">({{ '+' if w.diff > 0 }}{{ w.diff|num }})</span>{% endif %}{% if niedrig %} – unter {{ g.mindest|num }}{% endif %}</span></li>{% endfor %}</ul>
       {% if L.gas.bemerkung %}<p class="text-sm mt-2 rounded-md bg-soft px-3 py-2">{{ L.gas.bemerkung }}</p>{% endif %}
-      {% else %}<p class="text-sm text-muted">Noch keine Übergabe mit diesem Stand.</p>{% endif %}
+      {% else %}<p class="text-sm text-muted">Noch kein Stand eingetragen.</p>{% endif %}
+      {% if schreiben %}
+      {% set p = g.gas %}{% set einzeln = g.buendel|length == 1 %}
+      <details class="mt-3 text-sm" {% if not L %}open{% endif %}>
+        <summary class="cursor-pointer font-semibold text-primary">Stand jetzt eintragen</summary>
+        <form method="post" action="/ih/schichtbuch/gasstand/{{ g.pfad }}" class="mt-2 space-y-2">
+          {% for name in g.buendel %}
+          <div class="flex flex-wrap items-center gap-2"><label class="flex-1 min-w-[8rem]" for="z{{ p }}_{{ loop.index0 }}">{{ name }}</label>
+            <input id="z{{ p }}_{{ loop.index0 }}" name="{{ p }}_{{ loop.index0 }}" required inputmode="decimal" class="field w-24 py-1.5" placeholder="{{ (L.gas.werte[loop.index0].wert|num) if L and L.gas.werte|length > loop.index0 else '' }}"><span class="text-muted w-8">{{ g.einheit }}</span>
+            {% if not einzeln %}<label class="flex items-center gap-1 text-xs basis-full sm:basis-auto"><input type="radio" name="{{ p }}_an" value="{{ loop.index0 }}" {% if L and L.gas.werte|length > loop.index0 and L.gas.werte[loop.index0].angeschlossen %}checked{% endif %}> angeschlossen</label>{% endif %}</div>
+          {% endfor %}
+          <input name="{{ p }}_bemerkung" maxlength="500" class="field py-1.5" placeholder="Bemerkung (optional), z. B. Bündel getauscht">
+          <button class="btn btn-sm btn-primary w-full">Stand speichern</button>
+          <p class="text-xs text-muted">Wird mit Name und Uhrzeit angehängt; eine Korrektur ist einfach ein neuer Eintrag. Bei der Übergabe bleibt der Stand Pflicht (vorbelegt mit dem letzten Eintrag dieser Schicht).</p>
+        </form>
+      </details>
+      {% endif %}
     </section>
     {% endfor %}
     {% if handys %}

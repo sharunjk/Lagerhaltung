@@ -45,7 +45,7 @@ def test_argon_ein_buendel_pflicht_und_anzeige(env, monkeypatch):
     panel = roberto.get("/ih/schichtbuch").text.split('id="argon"')[1].split("</section>")[0]
     assert "(-135)" in panel and "unter 30" in panel
     v = roberto.get("/ih/schichtbuch/argon").text
-    assert "Argonflaschenbündel – Stand bei den Übergaben" in v and v.count("Argonbündel:") == 2
+    assert "Argonflaschenbündel – Verlauf" in v and v.count("Argonbündel:") == 2
     from openpyxl import load_workbook
     x = roberto.get("/ih/schichtbuch/argon/export.xlsx")
     assert "Argonbuendel_" in x.headers["content-disposition"]

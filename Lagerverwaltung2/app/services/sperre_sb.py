@@ -118,8 +118,8 @@ def speichern(con: Connection, gas: str, aktiv: bool, buendel_text: str, einheit
     return w
 
 
-def aus_formular(f, einst: dict) -> dict:
-    """Pflichtwerte aus dem Übergabeformular."""
+def aus_formular(f, einst: dict, hinweis: str = "Die Schicht ist noch nicht beendet.") -> dict:
+    """Pflichtwerte aus dem Übergabeformular (bzw. dem Formular „Stand jetzt eintragen“)."""
     gas = einst["gas"]
     werte, fehlt = [], []
     an = f.get(f"{gas}_an")
@@ -131,7 +131,7 @@ def aus_formular(f, einst: dict) -> dict:
             continue
         werte.append({"name": name, "wert": v, "angeschlossen": str(i) == an})  # nur bei mehreren Bündeln im Käfig abgefragt
     if fehlt:
-        raise SperrFehler(f"{einst['titel']}: bitte den aktuellen Stand eintragen ({', '.join(fehlt)}). Die Schicht ist noch nicht beendet.")
+        raise SperrFehler(f"{einst['titel']}: bitte den aktuellen Stand eintragen ({', '.join(fehlt)}). {hinweis}".strip())
     return {"werte": werte, "einheit": einst["einheit"], "bemerkung": (f.get(f"{gas}_bemerkung") or "").strip()[:500] or None}
 
 
@@ -152,25 +152,50 @@ def als_text(d: dict | None) -> str:
                      for w in d["werte"])
 
 
+def zwischenstand(con: Connection, einst: dict, f, benutzer: str, schicht_id: int | None, zeit=None) -> dict:
+    """Stand während der Schicht eintragen (ab 2.16.0). Wird angehängt; eine Korrektur ist ein neuer Eintrag."""
+    from datetime import datetime
+
+    from sqlalchemy import insert
+
+    from ..db import sb_gasstaende
+    d = aus_formular(f, einst, hinweis="")
+    con.execute(insert(sb_gasstaende).values(gas=einst["gas"], schicht_id=schicht_id, zeit=zeit or datetime.now().replace(microsecond=0),
+                                             benutzer=benutzer, daten=json.dumps(d, ensure_ascii=False)))
+    return d
+
+
 def verlauf(con: Connection, gas: str, n: int = 60) -> list[dict]:
-    """Letzte Übergaben mit Stand dieses Gases, neueste zuerst (mit Änderung zur vorherigen). Je Zeile ``s["gas"]``."""
-    from .schichtbuch import _mit_text, _schicht_select
+    """Alle Stände dieses Gases, neueste zuerst: Übergaben (``art`` "uebergabe") und Zwischenstände während der Schicht
+    (``art`` "zwischen", ab 2.16.0) – je mit Änderung zum vorherigen Eintrag. Felder: zeit, von, text (Schicht), team,
+    team_farbe, schichtfuehrer, schicht_id, gas (Werte); beendet_am/beendet_von = zeit/von (wie bis 2.15.0)."""
+    from ..db import sb_gasstaende, sb_teams, sb_zeiten
+    from .schichtbuch import _mit_text, _schicht_select, bezeichnung
     spalte = getattr(sb_schichten.c, GASE[gas]["spalte"])
-    rows = [_mit_text(r) for r in con.execute(_schicht_select().where(spalte.is_not(None), sb_schichten.c.beendet_am.is_not(None))
-                                               .order_by(sb_schichten.c.beendet_am.desc()).limit(n + 1)).mappings()]
-    out = []
-    for i, s in enumerate(rows[:n]):
-        d = lesen(s[GASE[gas]["spalte"]])
-        if not d:
-            continue
-        vorher = lesen(rows[i + 1][GASE[gas]["spalte"]]) if i + 1 < len(rows) else None
+    ereignisse = []
+    for s in (_mit_text(r) for r in con.execute(_schicht_select().where(spalte.is_not(None), sb_schichten.c.beendet_am.is_not(None))
+                                                 .order_by(sb_schichten.c.beendet_am.desc()).limit(n + 1)).mappings()):
+        if d := lesen(s[GASE[gas]["spalte"]]):
+            ereignisse.append({"art": "uebergabe", "zeit": s["beendet_am"], "von": s["beendet_von"], "text": s["text"], "team": s["team"],
+                               "team_farbe": s["team_farbe"], "schichtfuehrer": s["schichtfuehrer"], "schicht_id": s["id"], "gas": d})
+    q = (select(sb_gasstaende, sb_schichten.c.datum, sb_schichten.c.schichtfuehrer, sb_zeiten.c.name.label("zname"), sb_zeiten.c.beginn,
+                sb_zeiten.c.ende, sb_teams.c.name.label("team"), sb_teams.c.farbe.label("team_farbe"))
+         .select_from(sb_gasstaende.outerjoin(sb_schichten, sb_schichten.c.id == sb_gasstaende.c.schicht_id)
+                      .outerjoin(sb_zeiten, sb_zeiten.c.id == sb_schichten.c.zeit_id).outerjoin(sb_teams, sb_teams.c.id == sb_schichten.c.team_id))
+         .where(sb_gasstaende.c.gas == gas).order_by(sb_gasstaende.c.zeit.desc(), sb_gasstaende.c.id.desc()).limit(n + 1))
+    for r in con.execute(q).mappings():
+        if d := lesen(r["daten"]):
+            text = bezeichnung(r["datum"], {"name": r["zname"], "beginn": r["beginn"], "ende": r["ende"]}) if r["datum"] else ""
+            ereignisse.append({"art": "zwischen", "zeit": r["zeit"], "von": r["benutzer"], "text": text, "team": r["team"],
+                               "team_farbe": r["team_farbe"], "schichtfuehrer": r["schichtfuehrer"], "schicht_id": r["schicht_id"], "gas": d})
+    ereignisse.sort(key=lambda e: e["zeit"], reverse=True)
+    for i, e in enumerate(ereignisse[:n]):
+        vorher = ereignisse[i + 1]["gas"] if i + 1 < len(ereignisse) else None
         alt = {w["name"]: w["wert"] for w in (vorher or {}).get("werte", [])}
-        for w in d["werte"]:
+        for w in e["gas"]["werte"]:
             w["diff"] = (w["wert"] - alt[w["name"]]) if w["name"] in alt else None
-        s["gas"] = d
-        s["n2"] = d  # (alter Name, Vorlagen bis 2.14.0)
-        out.append(s)
-    return out
+        e["beendet_am"], e["beendet_von"], e["n2"] = e["zeit"], e["von"], e["gas"]
+    return ereignisse[:n]
 
 
 # ------------------------------------------------------------------ alte Namen (2.14.0) – Stickstoff
